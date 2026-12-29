@@ -1,0 +1,1450 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>ARCHIVE — 创作者与提示词管理库</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Noto Sans SC"', 'Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace']
+          },
+          colors: {
+            ink: '#141414',
+            muted: '#6E6E6E',
+            surface: '#FFFFFF',
+            canvas: '#F8F8F8',
+            panel: '#F2F2F2',
+            hairline: '#E5E5E5'
+          },
+          boxShadow: {
+            subtle: '0 1px 2px rgba(20, 20, 20, 0.03)',
+            modal: '0 18px 48px rgba(20, 20, 20, 0.14)'
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    :root {
+      color-scheme: light;
+    }
+    html, body {
+      background-color: #F8F8F8;
+      color: #141414;
+      -webkit-tap-highlight-color: transparent;
+      overflow-x: hidden;
+    }
+    ::-webkit-scrollbar {
+      width: 5px;
+      height: 5px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #D2D2D2;
+      border-radius: 2px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #8A8A8A;
+    }
+    .prompt-text {
+      font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .line-clamp-1 {
+      display: -webkit-box;
+      -webkit-line-clamp: 1;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .line-clamp-2 {
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .bottom-nav-safe {
+      padding-bottom: max(0.35rem, env(safe-area-inset-bottom));
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-canvas text-ink antialiased selection:bg-ink selection:text-surface">
+  <!-- 顶部紧凑工具栏 -->
+  <header class="sticky top-0 z-30 bg-surface/90 backdrop-blur border-b border-hairline">
+    <div class="max-w-[1480px] mx-auto px-3 sm:px-5 h-12 flex items-center justify-between gap-2">
+      <!-- 品牌 + 独立画师库入口 -->
+      <div class="flex items-center gap-1.5 sm:gap-3 shrink-0">
+        <button id="brandBtn" type="button" class="flex items-center gap-2 text-left focus:outline-none">
+          <span class="w-6 h-6 rounded-[3px] bg-ink text-surface flex items-center justify-center text-[11px] font-semibold tracking-widest">A</span>
+          <span class="text-xs font-semibold tracking-[0.14em] text-ink hidden sm:inline">ARCHIVE</span>
+        </button>
+        <nav class="hidden md:flex items-center gap-1" aria-label="主导航">
+          <button data-nav="creators" type="button" class="nav-btn h-7 px-2.5 rounded-[3px] text-xs font-medium transition">创作者</button>
+          <button data-nav="artists" type="button" class="nav-btn h-7 px-2.5 rounded-[3px] text-xs font-medium transition">画师库</button>
+          <button data-nav="prompts" type="button" class="nav-btn h-7 px-2.5 rounded-[3px] text-xs font-medium transition">提示词</button>
+          <button data-nav="data" type="button" class="nav-btn h-7 px-2.5 rounded-[3px] text-xs font-medium transition">数据</button>
+        </nav>
+      </div>
+
+      <!-- 实时快捷搜索框 -->
+      <div class="flex-1 max-w-md">
+        <div class="relative">
+          <svg class="w-3.5 h-3.5 text-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+            <circle cx="11" cy="11" r="7"></circle>
+            <path stroke-linecap="round" d="M20 20l-3.5-3.5"></path>
+          </svg>
+          <input
+            id="globalSearchInput"
+            type="search"
+            placeholder="搜创作者、画师串、提示词、画师..."
+            class="w-full h-8 pl-8 pr-7 rounded-[3px] bg-panel border border-hairline text-xs text-ink placeholder:text-muted/80 focus:outline-none focus:border-ink focus:bg-surface transition"
+          />
+          <button id="clearSearchBtn" type="button" class="hidden absolute right-2 top-1/2 -translate-y-1/2 text-muted hover:text-ink text-[11px]" title="清除搜索">✕</button>
+        </div>
+      </div>
+
+      <!-- 快捷操作：新增创作者 / 新增提示词 / 导入 / 导出 -->
+      <div class="flex items-center gap-1 shrink-0">
+        <button id="quickAddCreatorBtn" type="button" class="h-8 px-2.5 rounded-[3px] bg-ink text-surface text-xs font-medium hover:opacity-90 transition">+ 创作者</button>
+        <button id="quickAddPromptBtn" type="button" class="h-8 px-2.5 rounded-[3px] border border-hairline bg-surface hover:border-ink text-xs font-medium text-ink transition hidden sm:inline-flex items-center">+ 提示词</button>
+        <button id="exportJsonBtn" type="button" class="h-8 px-2 rounded-[3px] border border-hairline bg-surface hover:border-ink text-xs text-ink transition hidden lg:inline-flex items-center" title="导出 JSON">导出</button>
+        <label class="h-8 px-2 rounded-[3px] border border-hairline bg-surface hover:border-ink text-xs text-ink transition hidden lg:inline-flex items-center cursor-pointer" title="导入 JSON">
+          导入
+          <input id="importJsonInput" type="file" accept="application/json,.json" class="hidden" />
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <!-- 主内容区 -->
+  <main id="appMain" class="max-w-[1480px] mx-auto px-3 sm:px-5 py-3.5 sm:py-4 pb-20 md:pb-8 min-h-[calc(100vh-3rem)]"></main>
+
+  <!-- 移动端底部紧凑导航栏 -->
+  <nav class="md:hidden fixed bottom-0 inset-x-0 z-30 bg-surface/95 backdrop-blur border-t border-hairline bottom-nav-safe" aria-label="移动端导航">
+    <div class="grid grid-cols-4 h-12">
+      <button data-nav="creators" type="button" class="mobile-nav-btn flex flex-col items-center justify-center text-[11px] font-medium transition">创作者</button>
+      <button data-nav="artists" type="button" class="mobile-nav-btn flex flex-col items-center justify-center text-[11px] font-medium transition">画师库</button>
+      <button data-nav="prompts" type="button" class="mobile-nav-btn flex flex-col items-center justify-center text-[11px] font-medium transition">提示词</button>
+      <button data-nav="data" type="button" class="mobile-nav-btn flex flex-col items-center justify-center text-[11px] font-medium transition">数据</button>
+    </div>
+  </nav>
+
+  <!-- 通用模态框 -->
+  <div id="modalBackdrop" class="fixed inset-0 z-50 hidden bg-ink/45 backdrop-blur-[1px] p-3 sm:p-5 overflow-y-auto">
+    <div class="min-h-full flex items-center justify-center">
+      <div id="modalCard" class="w-full max-w-3xl bg-surface border border-hairline rounded-[4px] shadow-modal overflow-hidden">
+        <div class="px-4 py-2.5 border-b border-hairline flex items-center justify-between bg-panel/70">
+          <h2 id="modalTitle" class="text-xs font-semibold text-ink"></h2>
+          <button id="modalCloseBtn" type="button" class="w-7 h-7 rounded-[3px] hover:bg-surface text-muted hover:text-ink flex items-center justify-center text-xs transition">✕</button>
+        </div>
+        <div id="modalBody" class="p-4 max-h-[82vh] overflow-y-auto"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 图片灯箱 -->
+  <div id="lightboxBackdrop" class="fixed inset-0 z-[60] hidden bg-ink/90 p-3 sm:p-6 flex items-center justify-center">
+    <button id="lightboxCloseBtn" type="button" class="absolute top-3 right-3 w-9 h-9 rounded-[3px] bg-surface/15 hover:bg-surface/25 text-surface flex items-center justify-center text-sm transition">✕</button>
+    <div class="max-w-5xl max-h-[88vh] flex flex-col items-center gap-2">
+      <img id="lightboxImg" src="" alt="预览大图" class="max-w-full max-h-[80vh] object-contain rounded-[3px] border border-surface/20" />
+      <div id="lightboxCaption" class="text-[11px] text-surface/85 font-mono text-center"></div>
+    </div>
+  </div>
+
+  <!-- 轻量 Toast -->
+  <div id="toastContainer" class="fixed top-14 right-3 sm:right-5 z-[70] flex flex-col gap-1.5 pointer-events-none"></div>
+
+  <script>
+    const DB_NAME = 'CreatorPromptDB';
+    const DB_VERSION = 1;
+    const STORES = {
+      creators: 'creators',
+      artistChains: 'artistChains',
+      prompts: 'prompts',
+      artistsMeta: 'artistsMeta'
+    };
+
+    const state = {
+      view: 'creators', // 'creators' | 'creatorDetail' | 'prompts' | 'artists' | 'data'
+      selectedCreatorId: null,
+      creatorTab: 'chains', // 'chains' | 'prompts'
+      expandedChains: {},
+      promptCreatorFilter: 'all',
+      searchQuery: '',
+      creators: [],
+      artistChains: [],
+      prompts: [],
+      artistsMeta: {},
+      db: null
+    };
+
+    let draftImages = {
+      creatorAvatar: [],
+      chainImages: [],
+      promptPreview: [],
+      promptImages: [],
+      artistImages: []
+    };
+
+    function uid(prefix = 'id') {
+      return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+    }
+
+    function escapeHtml(str = '') {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const el = document.createElement('div');
+      const cls = type === 'error' ? 'bg-ink text-surface border-ink' : 'bg-surface text-ink border-hairline';
+      el.className = `px-3 py-1.5 rounded-[3px] border ${cls} shadow-subtle text-xs font-medium transition-all duration-150`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        setTimeout(() => el.remove(), 180);
+      }, 1800);
+    }
+
+    async function copyText(text, label = '已复制') {
+      if (!text) return showToast('内容为空', 'error');
+      try {
+        if (navigator.clipboard && window.isSecureContext) {
+          await navigator.clipboard.writeText(text);
+        } else {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+        }
+        showToast(label);
+      } catch {
+        showToast('复制失败', 'error');
+      }
+    }
+
+    function openLightbox(src, caption = '') {
+      document.getElementById('lightboxImg').src = src;
+      document.getElementById('lightboxCaption').textContent = caption;
+      document.getElementById('lightboxBackdrop').classList.remove('hidden');
+    }
+
+    function closeLightbox() {
+      document.getElementById('lightboxBackdrop').classList.add('hidden');
+      document.getElementById('lightboxImg').src = '';
+    }
+
+    function readFilesAsDataUrls(fileList, maxWidth = 1280, quality = 0.85) {
+      const files = Array.from(fileList || []).filter(f => f.type && f.type.startsWith('image/'));
+      if (!files.length) return Promise.resolve([]);
+      return Promise.all(files.map(file => new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const src = e.target.result;
+          const img = new Image();
+          img.onload = () => {
+            const scale = img.width > maxWidth ? maxWidth / img.width : 1;
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.round(img.width * scale);
+            canvas.height = Math.round(img.height * scale);
+            canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+            const mime = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
+            const dataUrl = mime === 'image/png' ? canvas.toDataURL('image/png') : canvas.toDataURL('image/jpeg', quality);
+            resolve({ id: uid('img'), name: file.name || 'img', dataUrl });
+          };
+          img.onerror = () => resolve({ id: uid('img'), name: file.name || 'img', dataUrl: src });
+          img.src = src;
+        };
+        reader.readAsDataURL(file);
+      })));
+    }
+
+    /**
+     * 解析画师串中 artist: 后的画师名称，支持 NovelAI / SD 常见权重写法：
+     * 1.2::artist:xxx::, (artist:xxx:1.2), {artist:xxx}, [artist:xxx], artist:xxx
+     */
+    function extractArtistsFromText(text = '') {
+      if (!text) return [];
+      const results = new Set();
+      const regex = /artist\s*:\s*([a-zA-Z0-9_\-().\s/]+?)(?=(?:\s*[,|;\]\)}]+|\s*::|\s*:\s*\d|\s*$))/gi;
+      let match;
+      while ((match = regex.exec(text)) !== null) {
+        let raw = match[1].trim()
+          .replace(/^[\(\[\{<]+|[\)\]\}>:]+$/g, '')
+          .replace(/:\s*\d+(\.\d+)?$/g, '')
+          .trim();
+        const normalized = raw.toLowerCase().replace(/\s+/g, '_').replace(/^_+|_+$/g, '');
+        if (normalized && normalized.length <= 80) results.add(normalized);
+      }
+      return Array.from(results);
+    }
+
+    function getDanbooruUrl(artistName) {
+      return `https://danbooru.donmai.us/posts?tags=${encodeURIComponent(artistName)}`;
+    }
+
+    function buildArtistIndex() {
+      const map = new Map();
+      for (const chain of state.artistChains) {
+        const creator = state.creators.find(c => c.id === chain.creatorId);
+        const names = extractArtistsFromText(`${chain.positive || ''} ${chain.negative || ''}`);
+        for (const name of names) {
+          if (!map.has(name)) {
+            const meta = state.artistsMeta[name] || {};
+            map.set(name, {
+              name,
+              count: 0,
+              creators: new Set(),
+              notes: meta.notes || '',
+              images: Array.isArray(meta.images) ? meta.images : []
+            });
+          }
+          const entry = map.get(name);
+          entry.count += 1;
+          if (creator) entry.creators.add(creator.name);
+        }
+      }
+      for (const [name, meta] of Object.entries(state.artistsMeta)) {
+        if (!map.has(name) && ((meta.notes && meta.notes.trim()) || (meta.images && meta.images.length))) {
+          map.set(name, {
+            name,
+            count: 0,
+            creators: new Set(),
+            notes: meta.notes || '',
+            images: Array.isArray(meta.images) ? meta.images : []
+          });
+        }
+      }
+      return Array.from(map.values()).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+    }
+
+    /* -------------------- IndexedDB -------------------- */
+    function openDB() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open(DB_NAME, DB_VERSION);
+        req.onupgradeneeded = (e) => {
+          const db = e.target.result;
+          if (!db.objectStoreNames.contains(STORES.creators)) db.createObjectStore(STORES.creators, { keyPath: 'id' });
+          if (!db.objectStoreNames.contains(STORES.artistChains)) {
+            const s = db.createObjectStore(STORES.artistChains, { keyPath: 'id' });
+            s.createIndex('creatorId', 'creatorId', { unique: false });
+          }
+          if (!db.objectStoreNames.contains(STORES.prompts)) {
+            const s = db.createObjectStore(STORES.prompts, { keyPath: 'id' });
+            s.createIndex('creatorId', 'creatorId', { unique: false });
+          }
+          if (!db.objectStoreNames.contains(STORES.artistsMeta)) db.createObjectStore(STORES.artistsMeta, { keyPath: 'name' });
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    function idbGetAll(storeName) {
+      return new Promise((resolve, reject) => {
+        const tx = state.db.transaction(storeName, 'readonly');
+        const req = tx.objectStore(storeName).getAll();
+        req.onsuccess = () => resolve(req.result || []);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    function idbPut(storeName, value) {
+      return new Promise((resolve, reject) => {
+        const tx = state.db.transaction(storeName, 'readwrite');
+        const req = tx.objectStore(storeName).put(value);
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    function idbDelete(storeName, key) {
+      return new Promise((resolve, reject) => {
+        const tx = state.db.transaction(storeName, 'readwrite');
+        const req = tx.objectStore(storeName).delete(key);
+        req.onsuccess = () => resolve();
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    function idbClearAll() {
+      return new Promise((resolve, reject) => {
+        const tx = state.db.transaction(Object.values(STORES), 'readwrite');
+        Object.values(STORES).forEach(n => tx.objectStore(n).clear());
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    }
+
+    async function loadAllFromDB() {
+      const [creators, chains, prompts, metaList] = await Promise.all([
+        idbGetAll(STORES.creators),
+        idbGetAll(STORES.artistChains),
+        idbGetAll(STORES.prompts),
+        idbGetAll(STORES.artistsMeta)
+      ]);
+      state.creators = creators.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+      state.artistChains = chains.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+      state.prompts = prompts.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+      state.artistsMeta = {};
+      metaList.forEach(item => { state.artistsMeta[item.name] = item; });
+    }
+
+    function getSeedData() {
+      const now = Date.now();
+      return {
+        creators: [
+          { id: 'c_minseo', name: 'Minseo', bio: '韩系胶片、柔光人像', tags: ['韩系', '胶片'], avatar: [], createdAt: now - 5e7, updatedAt: now - 1e7 },
+          { id: 'c_sora', name: 'Sora Studio', bio: '构图控制与光影拆解', tags: ['构图', '光影'], avatar: [], createdAt: now - 4e7, updatedAt: now - 2e7 },
+          { id: 'c_hana', name: 'Hana Lab', bio: '插画厚涂与色彩实验', tags: ['厚涂', '色彩'], avatar: [], createdAt: now - 3e7, updatedAt: now - 3e7 },
+          { id: 'c_jihoon', name: 'Jihoon', bio: '极简建筑与空间感', tags: ['极简', '空间'], avatar: [], createdAt: now - 2e7, updatedAt: now - 4e7 }
+        ],
+        artistChains: [
+          {
+            id: 'ch_1',
+            creatorId: 'c_minseo',
+            title: '首尔午后清冷',
+            positive: 'masterpiece, (artist:wlop:1.1), 1.2::artist:ask_(askzy)::, {artist:mika_pikazo}, soft daylight',
+            negative: 'lowres, bad anatomy, worst quality',
+            notes: '4:5 · CFG 5.5',
+            images: [],
+            createdAt: now - 2e7,
+            updatedAt: now - 1e7
+          },
+          {
+            id: 'ch_2',
+            creatorId: 'c_sora',
+            title: '雨夜霓虹反射',
+            positive: 'masterpiece, (artist:dishwasher1910:1.15), artist:ciloranko, rain, wet asphalt',
+            negative: 'blurry, extra limbs, watermark',
+            notes: '夜景反射',
+            images: [],
+            createdAt: now - 3e7,
+            updatedAt: now - 2e7
+          },
+          {
+            id: 'ch_3',
+            creatorId: 'c_hana',
+            title: '水彩边缘实验',
+            positive: 'masterpiece, [artist:redjuice], 1.1::artist:fuzichoco::, watercolor wash',
+            negative: 'noisy, text, jpeg artifacts',
+            notes: '24 steps',
+            images: [],
+            createdAt: now - 4e7,
+            updatedAt: now - 3e7
+          }
+        ],
+        prompts: [
+          {
+            id: 'p_1',
+            creatorId: 'c_minseo',
+            title: '杂志留白人像',
+            content: 'editorial portrait, generous negative space, studio softbox, subtle grain',
+            notes: '封面底稿',
+            previewImages: [],
+            images: [],
+            createdAt: now - 2e7,
+            updatedAt: now - 1e7
+          },
+          {
+            id: 'p_2',
+            creatorId: 'c_sora',
+            title: '体积光廊道',
+            content: 'monochrome corridor, volumetric god rays, 24mm lens, crisp shadows',
+            notes: '景深控制',
+            previewImages: [],
+            images: [],
+            createdAt: now - 2e7,
+            updatedAt: now - 15e6
+          },
+          {
+            id: 'p_3',
+            creatorId: 'c_hana',
+            title: '纸感轮廓线',
+            content: 'fine ink linework, textured paper, muted slate tones, clean silhouette',
+            notes: '线稿强化',
+            previewImages: [],
+            images: [],
+            createdAt: now - 2e7,
+            updatedAt: now - 2e7
+          },
+          {
+            id: 'p_4',
+            creatorId: 'c_jihoon',
+            title: '混凝土立面',
+            content: 'brutalist concrete facade, overcast sky, symmetrical framing, architectural',
+            notes: '广角校正',
+            previewImages: [],
+            images: [],
+            createdAt: now - 2e7,
+            updatedAt: now - 25e6
+          }
+        ],
+        artistsMeta: {
+          wlop: { name: 'wlop', notes: '高对比厚涂', images: [] }
+        }
+      };
+    }
+
+    function normalizeImportedDataset(data) {
+      // 兼容旧版 Prompt Archive v4：creators / prompts / promptAuthors / uploads
+      if (data && data.app === 'Prompt Archive' && (Array.isArray(data.uploads) || Array.isArray(data.promptAuthors))) {
+        const toImages = (list = []) => (Array.isArray(list) ? list : []).map(img => {
+          if (!img || typeof img !== 'object') return null;
+          return {
+            id: img.id || uid('img'),
+            name: img.name || 'image',
+            dataUrl: img.dataUrl || img.data || img.src || ''
+          };
+        }).filter(img => img && img.dataUrl);
+
+        const creators = [...(data.creators || []), ...(data.promptAuthors || [])].map(c => ({
+          id: c.id || uid('creator'),
+          name: c.name || '未命名创作者',
+          externalId: c.externalId || '',
+          url: c.url || '',
+          bio: c.bio || '',
+          tags: Array.isArray(c.tags) ? c.tags : [],
+          avatar: c.cover ? [{ id: uid('img'), name: 'cover', dataUrl: c.cover }] : toImages(c.avatar || []),
+          createdAt: c.createdAt || Date.now(),
+          updatedAt: c.updatedAt || c.createdAt || Date.now()
+        }));
+
+        const artistChains = (data.prompts || []).map(p => ({
+          id: p.id || uid('chain'),
+          creatorId: p.creatorId || creators[0]?.id || '',
+          title: p.title || '未命名画师串',
+          positive: p.positive || '',
+          negative: p.negative || '',
+          notes: p.notes || '',
+          images: toImages(p.images),
+          createdAt: p.createdAt || Date.now(),
+          updatedAt: p.updatedAt || p.createdAt || Date.now()
+        }));
+
+        const prompts = (data.uploads || []).map(p => ({
+          id: p.id || uid('prompt'),
+          creatorId: p.creatorId || creators[0]?.id || '',
+          title: p.title || '未命名提示词',
+          category: p.category || '',
+          positive: p.positive || '',
+          negative: p.negative || '',
+          notes: p.notes || '',
+          tags: Array.isArray(p.tags) ? p.tags : [],
+          previewImages: [],
+          images: toImages(p.images),
+          favorite: !!p.favorite,
+          createdAt: p.createdAt || Date.now(),
+          updatedAt: p.updatedAt || p.createdAt || Date.now()
+        }));
+
+        return { creators, artistChains, prompts, artistsMeta: {} };
+      }
+      return data || {};
+    }
+
+    async function applyDataset(data, { replace = true, silent = false } = {}) {
+      const dataset = normalizeImportedDataset(data);
+      if (replace) await idbClearAll();
+      for (const c of (dataset.creators || [])) {
+        const creator = { ...c, avatar: Array.isArray(c.avatar) ? c.avatar : (c.cover ? [{ id: uid('img'), name: 'cover', dataUrl: c.cover }] : []) };
+        await idbPut(STORES.creators, creator);
+      }
+      for (const ch of (dataset.artistChains || [])) await idbPut(STORES.artistChains, ch);
+      for (const p of (dataset.prompts || [])) await idbPut(STORES.prompts, p);
+      const metaObj = dataset.artistsMeta && typeof dataset.artistsMeta === 'object' ? dataset.artistsMeta : {};
+      for (const [k, v] of Object.entries(metaObj)) {
+        const normalized = k.toLowerCase().trim().replace(/\s+/g, '_');
+        if (!normalized) continue;
+        await idbPut(STORES.artistsMeta, { name: normalized, notes: v.notes || '', images: Array.isArray(v.images) ? v.images : [] });
+      }
+      await loadAllFromDB();
+      if (!silent) showToast(data?.app === 'Prompt Archive' ? '已兼容导入旧版数据' : (replace ? '已导入并覆盖数据' : '已导入数据'));
+    }
+
+    async function seedIfEmpty() {
+      const existing = await idbGetAll(STORES.creators);
+      if (existing.length > 0) return;
+      await applyDataset(getSeedData(), { replace: true, silent: true });
+    }
+
+    /* -------------------- 导航与模态框 -------------------- */
+    function setNavActive() {
+      const active = state.view === 'creatorDetail' ? 'creators' : state.view;
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        const on = btn.dataset.nav === active;
+        btn.className = `nav-btn h-7 px-2.5 rounded-[3px] text-xs font-medium transition ${on ? 'bg-ink text-surface' : 'text-muted hover:text-ink hover:bg-panel'}`;
+      });
+      document.querySelectorAll('.mobile-nav-btn').forEach(btn => {
+        const on = btn.dataset.nav === active;
+        btn.className = `mobile-nav-btn flex flex-col items-center justify-center text-[11px] font-medium transition ${on ? 'text-ink bg-panel border-t-2 border-ink' : 'text-muted'}`;
+      });
+    }
+
+    function navigateTo(view, payload = {}) {
+      state.view = view;
+      if (payload.creatorId !== undefined) state.selectedCreatorId = payload.creatorId;
+      if (payload.tab !== undefined) state.creatorTab = payload.tab;
+      if (payload.promptCreatorFilter !== undefined) state.promptCreatorFilter = payload.promptCreatorFilter;
+      render();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function openModal(title, bodyHtml, onMount) {
+      document.getElementById('modalTitle').textContent = title;
+      document.getElementById('modalBody').innerHTML = bodyHtml;
+      document.getElementById('modalBackdrop').classList.remove('hidden');
+      if (onMount) onMount();
+    }
+
+    function closeModal() {
+      document.getElementById('modalBackdrop').classList.add('hidden');
+      document.getElementById('modalBody').innerHTML = '';
+    }
+
+    /* -------------------- 多列图片上传与缩略图 -------------------- */
+    function renderDraftUploader(slotKey, label, allowMultiple = true) {
+      const list = draftImages[slotKey] || [];
+      return `
+        <div class="space-y-1">
+          <div class="flex items-center justify-between">
+            <label class="text-[11px] font-medium text-ink">${label}</label>
+            <label class="text-[11px] text-muted hover:text-ink cursor-pointer underline underline-offset-2">
+              + 添加
+              <input type="file" accept="image/*" ${allowMultiple ? 'multiple' : ''} data-draft-slot="${slotKey}" class="hidden draft-file-input" />
+            </label>
+          </div>
+          <div data-draft-drop="${slotKey}" class="border border-dashed border-hairline hover:border-ink rounded-[3px] p-2 bg-canvas transition">
+            ${list.length ? `
+              <div class="grid grid-cols-4 gap-1">
+                ${list.map((img, i) => `
+                  <div class="relative aspect-square rounded-[2px] overflow-hidden border border-hairline bg-surface">
+                    <img src="${escapeHtml(img.dataUrl)}" alt="" class="w-full h-full object-cover" />
+                    <button type="button" data-remove-draft="${slotKey}" data-index="${i}" class="absolute top-0.5 right-0.5 w-4 h-4 rounded-[2px] bg-ink/85 text-surface text-[9px] flex items-center justify-center">✕</button>
+                  </div>
+                `).join('')}
+              </div>
+            ` : `<div class="py-2.5 text-center text-[11px] text-muted">拖拽或点击上传</div>`}
+          </div>
+        </div>
+      `;
+    }
+
+    function bindDraftUploaders(onChange) {
+      document.querySelectorAll('.draft-file-input').forEach(input => {
+        input.addEventListener('change', async (e) => {
+          const slot = e.target.dataset.draftSlot;
+          const added = await readFilesAsDataUrls(e.target.files);
+          if (!added.length) return;
+          draftImages[slot] = [...(draftImages[slot] || []), ...added];
+          onChange();
+        });
+      });
+      document.querySelectorAll('[data-draft-drop]').forEach(zone => {
+        const slot = zone.dataset.draftDrop;
+        zone.addEventListener('dragover', (e) => { e.preventDefault(); zone.classList.add('border-ink', 'bg-surface'); });
+        zone.addEventListener('dragleave', () => zone.classList.remove('border-ink', 'bg-surface'));
+        zone.addEventListener('drop', async (e) => {
+          e.preventDefault();
+          zone.classList.remove('border-ink', 'bg-surface');
+          const added = await readFilesAsDataUrls(e.dataTransfer.files);
+          if (!added.length) return;
+          draftImages[slot] = [...(draftImages[slot] || []), ...added];
+          onChange();
+        });
+      });
+      document.querySelectorAll('[data-remove-draft]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          draftImages[btn.dataset.removeDraft].splice(Number(btn.dataset.index), 1);
+          onChange();
+        });
+      });
+    }
+
+    function renderThumbGrid(images = [], colsClass = 'grid-cols-3 sm:grid-cols-4', caption = '') {
+      if (!images || !images.length) return '';
+      return `
+        <div class="grid ${colsClass} gap-1">
+          ${images.map((img, idx) => `
+            <button type="button" data-lightbox-src="${escapeHtml(img.dataUrl)}" data-lightbox-cap="${escapeHtml(`${caption} #${idx + 1}`.trim())}" class="aspect-square rounded-[2px] overflow-hidden border border-hairline bg-panel block">
+              <img src="${escapeHtml(img.dataUrl)}" alt="" class="w-full h-full object-cover hover:scale-105 transition duration-150" loading="lazy" />
+            </button>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    /* -------------------- 表单模态框 -------------------- */
+    function openCreatorModal(creator = null) {
+      draftImages.creatorAvatar = creator?.avatar ? [...creator.avatar] : [];
+      const renderBody = () => {
+        const html = `
+          <form id="creatorForm" class="space-y-3">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-[11px] font-medium text-ink mb-1">创作者名称 *</label>
+                <input name="name" required value="${escapeHtml(creator?.name || '')}" class="w-full h-9 px-2.5 rounded-[3px] border border-hairline bg-canvas focus:bg-surface focus:border-ink focus:outline-none text-xs" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-medium text-ink mb-1">标签（逗号分隔）</label>
+                <input name="tags" value="${escapeHtml((creator?.tags || []).join(', '))}" class="w-full h-9 px-2.5 rounded-[3px] border border-hairline bg-canvas focus:bg-surface focus:border-ink focus:outline-none text-xs" />
+              </div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-[11px] font-medium text-ink mb-1">简介</label>
+                <textarea name="bio" rows="4" class="w-full p-2.5 rounded-[3px] border border-hairline bg-canvas focus:bg-surface focus:border-ink focus:outline-none text-xs">${escapeHtml(creator?.bio || '')}</textarea>
+              </div>
+              ${renderDraftUploader('creatorAvatar', '头像 / 封面', false)}
+            </div>
+            <div class="flex justify-end gap-2 pt-1">
+              <button type="button" id="cancelModalBtn" class="h-8 px-3 rounded-[3px] border border-hairline text-xs text-muted hover:text-ink">取消</button>
+              <button type="submit" class="h-8 px-4 rounded-[3px] bg-ink text-surface text-xs font-medium">保存</button>
+            </div>
+          </form>
+        `;
+        openModal(creator ? '编辑创作者' : '新增创作者', html, () => {
+          document.getElementById('cancelModalBtn').addEventListener('click', closeModal);
+          bindDraftUploaders(renderBody);
+          document.getElementById('creatorForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const fd = new FormData(e.target);
+            const name = fd.get('name').trim();
+            if (!name) return;
+            const now = Date.now();
+            await idbPut(STORES.creators, {
+              id: creator?.id || uid('creator'),
+              name,
+              bio: fd.get('bio').trim(),
+              tags: fd.get('tags').split(/[,，]/).map(t => t.trim()).filter(Boolean),
+              avatar: draftImages.creatorAvatar.slice(0, 1),
+              createdAt: creator?.createdAt || now,
+              updatedAt: now
+            });
+            await loadAllFromDB();
+            closeModal();
+            showToast(creator ? '已更新创作者' : '已新增创作者');
+            render();
+          });
+        });
+      };
+      renderBody();
+    }
+
+    async function deleteCreator(creatorId) {
+      for (const ch of state.artistChains.filter(x => x.creatorId === creatorId)) await idbDelete(STORES.artistChains, ch.id);
+      for (const p of state.prompts.filter(x => x.creatorId === creatorId)) await idbDelete(STORES.prompts, p.id);
+      await idbDelete(STORES.creators, creatorId);
+      await loadAllFromDB();
+      showToast('已删除创作者及关联数据');
+      if (state.view === 'creatorDetail' && state.selectedCreatorId === creatorId) navigateTo('creators');
+      else render();
+    }
+
+    function openChainModal(creatorId, chain = null) {
+      draftImages.chainImages = chain?.images ? [...chain.images] : [];
+      const renderBody = () => {
+        const html = `
+          <form id="chainForm" class="space-y-3">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-[11px] font-medium text-ink mb-1">标题</label>
+                <input name="title" value="${escapeHtml(chain?.title || '')}" class="w-full h-9 px-2.5 rounded-[3px] border border-hairline bg-canvas focus:bg-surface focus:border-ink focus:outline-none text-xs" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-medium text-ink mb-1">备注</label>
+                <input name="notes" value="${escapeHtml(chain?.notes || '')}" placeholder="底模 / CFG / 步数" class="w-full h-9 px-2.5 rounded-[3px] border border-hairline bg-canvas focus:bg-surface focus:border-ink focus:outline-none text-xs" />
+              </div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-[11px] font-medium text-ink mb-1">正面画师串 *</label>
+                <textarea name="positive" required rows="4" class="w-full p-2.5 rounded-[3px] border border-hairline bg-canvas focus:bg-surface focus:border-ink focus:outline-none text-[11px] prompt-text">${escapeHtml(chain?.positive || '')}</textarea>
+              </div>
+              <div>
+                <label class="block text-[11px] font-medium text-ink mb-1">负面提示词</label>
+                <textarea name="negative" rows="4" class="w-full p-2.5 rounded-[3px] border border-hairline bg-canvas focus:bg-surface focus:border-ink focus:outline-none text-[11px] prompt-text">${escapeHtml(chain?.negative || '')}</textarea>
+              </div>
+            </div>
+            ${renderDraftUploader('chainImages', '参考图（多张）', true)}
+            <div class="flex justify-end gap-2 pt-1">
+              <button type="button" id="cancelModalBtn" class="h-8 px-3 rounded-[3px] border border-hairline text-xs text-muted hover:text-ink">取消</button>
+              <button type="submit" class="h-8 px-4 rounded-[3px] bg-ink text-surface text-xs font-medium">保存</button>
+            </div>
+          </form>
+        `;
+        openModal(chain ? '编辑画师串' : '新增画师串', html, () => {
+          document.getElementById('cancelModalBtn').addEventListener('click', closeModal);
+          bindDraftUploaders(renderBody);
+          document.getElementById('chainForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const fd = new FormData(e.target);
+            const positive = fd.get('positive').trim();
+            if (!positive) return;
+            const now = Date.now();
+            await idbPut(STORES.artistChains, {
+              id: chain?.id || uid('chain'),
+              creatorId,
+              title: fd.get('title').trim() || '未命名画师串',
+              positive,
+              negative: fd.get('negative').trim(),
+              notes: fd.get('notes').trim(),
+              images: draftImages.chainImages,
+              createdAt: chain?.createdAt || now,
+              updatedAt: now
+            });
+            await loadAllFromDB();
+            closeModal();
+            showToast(chain ? '已更新画师串' : '已新增画师串');
+            render();
+          });
+        });
+      };
+      renderBody();
+    }
+
+    function openPromptModal(defaultCreatorId = '', prompt = null) {
+      draftImages.promptPreview = prompt?.previewImages ? [...prompt.previewImages] : [];
+      draftImages.promptImages = prompt?.images ? [...prompt.images] : [];
+      let selectedCreatorId = prompt?.creatorId || defaultCreatorId || (state.creators[0]?.id || '');
+
+      const renderBody = () => {
+        const html = `
+          <form id="promptForm" class="space-y-3">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-[11px] font-medium text-ink mb-1">标题 *</label>
+                <input name="title" required value="${escapeHtml(prompt?.title || '')}" class="w-full h-9 px-2.5 rounded-[3px] border border-hairline bg-canvas focus:bg-surface focus:border-ink focus:outline-none text-xs" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-medium text-ink mb-1">所属创作者 *</label>
+                <div class="flex gap-1">
+                  <select name="creatorId" id="promptCreatorSelect" class="flex-1 h-9 px-2 rounded-[3px] border border-hairline bg-canvas focus:bg-surface focus:border-ink focus:outline-none text-xs">
+                    ${state.creators.map(c => `<option value="${c.id}" ${c.id === selectedCreatorId ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}
+                  </select>
+                  <button type="button" id="quickAddCreatorInlineBtn" class="h-9 px-2.5 rounded-[3px] border border-hairline hover:border-ink text-xs shrink-0">+ 新建</button>
+                </div>
+              </div>
+            </div>
+            <div id="quickCreatorInlineBox" class="hidden p-2 rounded-[3px] bg-panel border border-hairline flex gap-2">
+              <input id="quickCreatorInlineName" type="text" placeholder="新创作者名称" class="flex-1 h-8 px-2 rounded-[3px] border border-hairline bg-surface text-xs focus:outline-none focus:border-ink" />
+              <button type="button" id="saveQuickCreatorInlineBtn" class="h-8 px-3 rounded-[3px] bg-ink text-surface text-xs">添加</button>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-[11px] font-medium text-ink mb-1">提示词正文 *</label>
+                <textarea name="content" required rows="4" class="w-full p-2.5 rounded-[3px] border border-hairline bg-canvas focus:bg-surface focus:border-ink focus:outline-none text-[11px] prompt-text">${escapeHtml(prompt?.content || '')}</textarea>
+              </div>
+              <div>
+                <label class="block text-[11px] font-medium text-ink mb-1">备注</label>
+                <textarea name="notes" rows="4" class="w-full p-2.5 rounded-[3px] border border-hairline bg-canvas focus:bg-surface focus:border-ink focus:outline-none text-xs">${escapeHtml(prompt?.notes || '')}</textarea>
+              </div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              ${renderDraftUploader('promptPreview', '预览图', false)}
+              ${renderDraftUploader('promptImages', '参考图（多张）', true)}
+            </div>
+            <div class="flex justify-end gap-2 pt-1">
+              <button type="button" id="cancelModalBtn" class="h-8 px-3 rounded-[3px] border border-hairline text-xs text-muted hover:text-ink">取消</button>
+              <button type="submit" class="h-8 px-4 rounded-[3px] bg-ink text-surface text-xs font-medium">保存</button>
+            </div>
+          </form>
+        `;
+        openModal(prompt ? '编辑提示词' : '新增提示词', html, () => {
+          document.getElementById('cancelModalBtn').addEventListener('click', closeModal);
+          document.getElementById('promptCreatorSelect').addEventListener('change', (e) => { selectedCreatorId = e.target.value; });
+          document.getElementById('quickAddCreatorInlineBtn').addEventListener('click', () => {
+            document.getElementById('quickCreatorInlineBox').classList.toggle('hidden');
+            document.getElementById('quickCreatorInlineName').focus();
+          });
+          document.getElementById('saveQuickCreatorInlineBtn').addEventListener('click', async () => {
+            const name = document.getElementById('quickCreatorInlineName').value.trim();
+            if (!name) return;
+            const now = Date.now();
+            const nc = { id: uid('creator'), name, bio: '', tags: [], avatar: [], createdAt: now, updatedAt: now };
+            await idbPut(STORES.creators, nc);
+            await loadAllFromDB();
+            selectedCreatorId = nc.id;
+            renderBody();
+            showToast(`已创建「${name}」`);
+          });
+          bindDraftUploaders(renderBody);
+          document.getElementById('promptForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const fd = new FormData(e.target);
+            const title = fd.get('title').trim();
+            const content = fd.get('content').trim();
+            const creatorId = fd.get('creatorId');
+            if (!title || !content || !creatorId) return showToast('请完善必填项', 'error');
+            const now = Date.now();
+            await idbPut(STORES.prompts, {
+              id: prompt?.id || uid('prompt'),
+              creatorId,
+              title,
+              content,
+              notes: fd.get('notes').trim(),
+              previewImages: draftImages.promptPreview.slice(0, 1),
+              images: draftImages.promptImages,
+              createdAt: prompt?.createdAt || now,
+              updatedAt: now
+            });
+            await loadAllFromDB();
+            closeModal();
+            showToast(prompt ? '已更新提示词' : '已新增提示词');
+            render();
+          });
+        });
+      };
+      renderBody();
+    }
+
+    function openArtistMetaModal(artistName) {
+      const current = state.artistsMeta[artistName] || { name: artistName, notes: '', images: [] };
+      draftImages.artistImages = current.images ? [...current.images] : [];
+      const renderBody = () => {
+        const html = `
+          <form id="artistMetaForm" class="space-y-3">
+            <div class="flex items-center justify-between px-3 py-2 rounded-[3px] bg-panel border border-hairline">
+              <span class="text-xs font-mono font-medium">artist:${escapeHtml(artistName)}</span>
+              <a href="${getDanbooruUrl(artistName)}" target="_blank" rel="noopener noreferrer" class="text-xs underline underline-offset-2">Danbooru ↗</a>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-[11px] font-medium text-ink mb-1">备注</label>
+                <textarea name="notes" rows="5" class="w-full p-2.5 rounded-[3px] border border-hairline bg-canvas focus:bg-surface focus:border-ink focus:outline-none text-xs">${escapeHtml(current.notes || '')}</textarea>
+              </div>
+              ${renderDraftUploader('artistImages', '参考图（多张）', true)}
+            </div>
+            <div class="flex justify-end gap-2 pt-1">
+              <button type="button" id="cancelModalBtn" class="h-8 px-3 rounded-[3px] border border-hairline text-xs text-muted hover:text-ink">取消</button>
+              <button type="submit" class="h-8 px-4 rounded-[3px] bg-ink text-surface text-xs font-medium">保存</button>
+            </div>
+          </form>
+        `;
+        openModal(`画师 · ${artistName}`, html, () => {
+          document.getElementById('cancelModalBtn').addEventListener('click', closeModal);
+          bindDraftUploaders(renderBody);
+          document.getElementById('artistMetaForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const fd = new FormData(e.target);
+            await idbPut(STORES.artistsMeta, {
+              name: artistName,
+              notes: fd.get('notes').trim(),
+              images: draftImages.artistImages
+            });
+            await loadAllFromDB();
+            closeModal();
+            showToast('已保存画师资料');
+            render();
+          });
+        });
+      };
+      renderBody();
+    }
+
+    /* -------------------- 视图渲染 -------------------- */
+    function render() {
+      setNavActive();
+      const q = state.searchQuery.trim().toLowerCase();
+      const main = document.getElementById('appMain');
+
+      if (state.view === 'creators') renderHomeView(main, q);
+      else if (state.view === 'creatorDetail') renderCreatorDetailView(main, q);
+      else if (state.view === 'prompts') renderPromptsView(main, q);
+      else if (state.view === 'artists') renderArtistsView(main, q);
+      else if (state.view === 'data') renderDataView(main);
+
+      main.querySelectorAll('[data-lightbox-src]').forEach(el => {
+        el.addEventListener('click', () => openLightbox(el.dataset.lightboxSrc, el.dataset.lightboxCap || ''));
+      });
+    }
+
+    function renderHomeView(container, q) {
+      const artistIndex = buildArtistIndex();
+      const creators = state.creators.filter(c => !q || c.name.toLowerCase().includes(q) || (c.bio || '').toLowerCase().includes(q) || (c.tags || []).some(t => t.toLowerCase().includes(q)));
+      const recentChains = state.artistChains.slice(0, 4);
+      const recentPrompts = state.prompts.slice(0, 4);
+
+      container.innerHTML = `
+        <section class="space-y-3.5">
+          <!-- 单行统计与独立画师库入口 -->
+          <div class="bg-surface border border-hairline rounded-[3px] px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-4 text-xs">
+              <span><span class="text-muted">创作者</span> <strong class="font-mono">${state.creators.length}</strong></span>
+              <span><span class="text-muted">画师串</span> <strong class="font-mono">${state.artistChains.length}</strong></span>
+              <span><span class="text-muted">提示词</span> <strong class="font-mono">${state.prompts.length}</strong></span>
+              <span><span class="text-muted">画师</span> <strong class="font-mono">${artistIndex.length}</strong></span>
+            </div>
+            <button id="homeArtistsBtn" type="button" class="h-7 px-2.5 rounded-[3px] bg-panel border border-hairline hover:border-ink text-xs font-medium">画师库 →</button>
+          </div>
+
+          <!-- 创作者多列网格：手机 2 列 / 平板 2~3 列 / 桌面 3~4 列 -->
+          <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-2.5">
+            ${creators.map(c => {
+              const chainsCount = state.artistChains.filter(ch => ch.creatorId === c.id).length;
+              const promptsCount = state.prompts.filter(p => p.creatorId === c.id).length;
+              const avatar = c.avatar?.[0]?.dataUrl;
+              return `
+                <article data-open-creator="${c.id}" class="group bg-surface border border-hairline hover:border-ink rounded-[3px] p-2.5 shadow-subtle transition cursor-pointer flex flex-col justify-between gap-2">
+                  <div class="space-y-1.5">
+                    <div class="flex items-center gap-2 min-w-0">
+                      ${avatar
+                        ? `<img src="${escapeHtml(avatar)}" alt="" class="w-8 h-8 rounded-[2px] object-cover border border-hairline shrink-0" />`
+                        : `<div class="w-8 h-8 rounded-[2px] bg-panel border border-hairline flex items-center justify-center text-xs font-semibold shrink-0">${escapeHtml(c.name.slice(0, 1).toUpperCase())}</div>`
+                      }
+                      <div class="min-w-0 flex-1">
+                        <h2 class="text-xs font-semibold text-ink truncate group-hover:underline underline-offset-2">${escapeHtml(c.name)}</h2>
+                        <div class="text-[10px] text-muted font-mono">串 ${chainsCount} · 词 ${promptsCount}</div>
+                      </div>
+                    </div>
+                    <p class="text-[11px] text-muted line-clamp-1">${escapeHtml(c.bio || '—')}</p>
+                  </div>
+                  <div class="flex items-center justify-between pt-1 border-t border-hairline/70" onclick="event.stopPropagation()">
+                    <span class="text-[10px] text-muted truncate">${escapeHtml((c.tags || []).slice(0, 2).join(' · ') || '未设标签')}</span>
+                    <div class="flex items-center gap-1 shrink-0">
+                      <button type="button" data-edit-creator="${c.id}" class="px-1.5 py-0.5 text-[10px] text-muted hover:text-ink rounded-[2px] hover:bg-panel">改</button>
+                      <button type="button" data-del-creator="${c.id}" class="px-1.5 py-0.5 text-[10px] text-muted hover:text-ink rounded-[2px] hover:bg-panel">删</button>
+                    </div>
+                  </div>
+                </article>
+              `;
+            }).join('')}
+          </div>
+
+          <!-- 高密度底部双栏快链：最近条目 + 画师快链 -->
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-2.5">
+            <div class="lg:col-span-7 bg-surface border border-hairline rounded-[3px] p-3 space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-semibold">最近条目</span>
+                <button id="homePromptsBtn" type="button" class="text-[11px] text-muted hover:text-ink underline">全部提示词</button>
+              </div>
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                ${recentChains.map(ch => {
+                  const cr = state.creators.find(c => c.id === ch.creatorId);
+                  return `<button type="button" data-open-creator-tab="${ch.creatorId}" data-tab="chains" class="text-left p-2 rounded-[2px] bg-canvas border border-hairline hover:border-ink transition">
+                    <div class="text-[10px] font-mono text-muted">串 · ${escapeHtml(cr?.name || '')}</div>
+                    <div class="text-[11px] font-medium truncate">${escapeHtml(ch.title)}</div>
+                  </button>`;
+                }).join('')}
+                ${recentPrompts.map(p => {
+                  const cr = state.creators.find(c => c.id === p.creatorId);
+                  return `<button type="button" data-open-creator-tab="${p.creatorId}" data-tab="prompts" class="text-left p-2 rounded-[2px] bg-canvas border border-hairline hover:border-ink transition">
+                    <div class="text-[10px] font-mono text-muted">词 · ${escapeHtml(cr?.name || '')}</div>
+                    <div class="text-[11px] font-medium truncate">${escapeHtml(p.title)}</div>
+                  </button>`;
+                }).join('')}
+              </div>
+            </div>
+
+            <div class="lg:col-span-5 bg-surface border border-hairline rounded-[3px] p-3 space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-semibold">画师快链（Danbooru）</span>
+                <button id="homeArtistsMoreBtn" type="button" class="text-[11px] text-muted hover:text-ink underline">画师库</button>
+              </div>
+              <div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                ${artistIndex.slice(0, 9).map(a => `
+                  <a href="${getDanbooruUrl(a.name)}" target="_blank" rel="noopener noreferrer" class="px-2 py-1.5 rounded-[2px] bg-canvas border border-hairline hover:border-ink flex items-center justify-between gap-1 text-[11px] font-mono truncate">
+                    <span class="truncate">${escapeHtml(a.name)}</span>
+                    <span class="text-[10px] text-muted">${a.count}</span>
+                  </a>
+                `).join('')}
+              </div>
+            </div>
+          </div>
+        </section>
+      `;
+
+      document.getElementById('homeArtistsBtn').addEventListener('click', () => navigateTo('artists'));
+      document.getElementById('homeArtistsMoreBtn').addEventListener('click', () => navigateTo('artists'));
+      document.getElementById('homePromptsBtn').addEventListener('click', () => navigateTo('prompts'));
+      container.querySelectorAll('[data-open-creator]').forEach(el => el.addEventListener('click', () => navigateTo('creatorDetail', { creatorId: el.dataset.openCreator, tab: 'chains' })));
+      container.querySelectorAll('[data-open-creator-tab]').forEach(el => el.addEventListener('click', () => navigateTo('creatorDetail', { creatorId: el.dataset.openCreatorTab, tab: el.dataset.tab })));
+      container.querySelectorAll('[data-edit-creator]').forEach(btn => btn.addEventListener('click', () => {
+        const c = state.creators.find(x => x.id === btn.dataset.editCreator);
+        if (c) openCreatorModal(c);
+      }));
+      container.querySelectorAll('[data-del-creator]').forEach(btn => btn.addEventListener('click', () => deleteCreator(btn.dataset.delCreator)));
+    }
+
+    function renderChainCard(ch) {
+      const artists = extractArtistsFromText(`${ch.positive || ''} ${ch.negative || ''}`);
+      const exp = state.expandedChains[ch.id] || { positive: false, negative: false };
+      return `
+        <article class="bg-surface border border-hairline rounded-[3px] p-2.5 space-y-2 shadow-subtle flex flex-col justify-between">
+          <div class="space-y-1.5">
+            <div class="flex items-start justify-between gap-1.5">
+              <div class="min-w-0">
+                <h3 class="text-xs font-semibold text-ink truncate">${escapeHtml(ch.title || '未命名画师串')}</h3>
+                ${ch.notes ? `<p class="text-[10px] text-muted truncate">${escapeHtml(ch.notes)}</p>` : ''}
+              </div>
+              <div class="flex items-center gap-0.5 shrink-0">
+                <button type="button" data-copy-chain="${ch.id}" class="h-6 px-2 rounded-[2px] bg-ink text-surface text-[10px] font-medium">复制</button>
+                <button type="button" data-edit-chain="${ch.id}" class="h-6 px-1.5 rounded-[2px] border border-hairline text-[10px] text-muted hover:text-ink">改</button>
+                <button type="button" data-del-chain="${ch.id}" class="h-6 px-1.5 rounded-[2px] border border-hairline text-[10px] text-muted hover:text-ink">删</button>
+              </div>
+            </div>
+
+            ${artists.length ? `
+              <div class="flex flex-wrap gap-1">
+                ${artists.map(a => `<a href="${getDanbooruUrl(a)}" target="_blank" rel="noopener noreferrer" class="px-1.5 py-0.5 rounded-[2px] bg-panel border border-hairline hover:border-ink text-[10px] font-mono">${escapeHtml(a)} ↗</a>`).join('')}
+              </div>
+            ` : ''}
+
+            <div class="border border-hairline rounded-[2px] bg-canvas">
+              <button type="button" data-toggle-chain="${ch.id}" data-field="positive" class="w-full px-2 py-1 flex items-center justify-between text-[10px] text-muted hover:text-ink">
+                <span>正面 ${exp.positive ? '▾' : '▸'}</span>
+                <span class="font-mono">${(ch.positive || '').length}c</span>
+              </button>
+              ${exp.positive ? `<div class="px-2 pb-2 text-[11px] text-ink prompt-text border-t border-hairline/70 pt-1.5">${escapeHtml(ch.positive)}</div>` : ''}
+            </div>
+
+            ${ch.negative ? `
+              <div class="border border-hairline rounded-[2px] bg-panel/60">
+                <button type="button" data-toggle-chain="${ch.id}" data-field="negative" class="w-full px-2 py-1 flex items-center justify-between text-[10px] text-muted hover:text-ink">
+                  <span>负面 ${exp.negative ? '▾' : '▸'}</span>
+                  <span data-copy-neg="${ch.id}" class="underline cursor-pointer">复制</span>
+                </button>
+                ${exp.negative ? `<div class="px-2 pb-2 text-[11px] text-muted prompt-text border-t border-hairline/70 pt-1.5">${escapeHtml(ch.negative)}</div>` : ''}
+              </div>
+            ` : ''}
+          </div>
+          ${renderThumbGrid(ch.images, 'grid-cols-3 sm:grid-cols-4', ch.title)}
+        </article>
+      `;
+    }
+
+    function renderPromptCard(p, showCreator = false) {
+      const creator = state.creators.find(c => c.id === p.creatorId);
+      const preview = p.previewImages?.[0]?.dataUrl;
+      const allImgs = [...(p.images || [])];
+      return `
+        <article class="bg-surface border border-hairline rounded-[3px] p-2.5 space-y-1.5 shadow-subtle flex flex-col justify-between">
+          <div class="space-y-1.5">
+            ${preview ? `
+              <button type="button" data-lightbox-src="${escapeHtml(preview)}" data-lightbox-cap="${escapeHtml(p.title)}" class="w-full h-24 rounded-[2px] overflow-hidden border border-hairline bg-panel block">
+                <img src="${escapeHtml(preview)}" alt="" class="w-full h-full object-cover" />
+              </button>
+            ` : ''}
+            <div class="flex items-start justify-between gap-1">
+              <div class="min-w-0">
+                <h3 class="text-xs font-semibold text-ink truncate">${escapeHtml(p.title)}</h3>
+                ${showCreator && creator ? `<button type="button" data-jump-creator="${creator.id}" class="text-[10px] text-muted hover:text-ink underline">${escapeHtml(creator.name)}</button>` : ''}
+              </div>
+              <div class="flex items-center gap-0.5 shrink-0">
+                <button type="button" data-copy-prompt="${p.id}" class="h-6 px-1.5 rounded-[2px] bg-ink text-surface text-[10px]">复制</button>
+                <button type="button" data-edit-prompt="${p.id}" class="h-6 px-1.5 rounded-[2px] border border-hairline text-[10px] text-muted hover:text-ink">改</button>
+                <button type="button" data-del-prompt="${p.id}" class="h-6 px-1.5 rounded-[2px] border border-hairline text-[10px] text-muted hover:text-ink">删</button>
+              </div>
+            </div>
+            <div class="p-1.5 rounded-[2px] bg-canvas border border-hairline text-[10px] text-ink prompt-text line-clamp-2">${escapeHtml(p.content)}</div>
+            ${p.notes ? `<p class="text-[10px] text-muted truncate">${escapeHtml(p.notes)}</p>` : ''}
+          </div>
+          ${renderThumbGrid(allImgs, 'grid-cols-3', p.title)}
+        </article>
+      `;
+    }
+
+    function renderCreatorDetailView(container, q) {
+      const creator = state.creators.find(c => c.id === state.selectedCreatorId);
+      if (!creator) return navigateTo('creators');
+
+      const chains = state.artistChains.filter(ch => ch.creatorId === creator.id && (!q || ch.title.toLowerCase().includes(q) || ch.positive.toLowerCase().includes(q) || (ch.negative || '').toLowerCase().includes(q)));
+      const prompts = state.prompts.filter(p => p.creatorId === creator.id && (!q || p.title.toLowerCase().includes(q) || p.content.toLowerCase().includes(q)));
+      const avatar = creator.avatar?.[0]?.dataUrl;
+
+      container.innerHTML = `
+        <section class="space-y-3">
+          <!-- 紧凑创作者信息栏 -->
+          <div class="bg-surface border border-hairline rounded-[3px] px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <button id="backHomeBtn" type="button" class="text-xs text-muted hover:text-ink shrink-0">← 首页</button>
+              ${avatar ? `<img src="${escapeHtml(avatar)}" class="w-7 h-7 rounded-[2px] object-cover border border-hairline shrink-0" />` : `<div class="w-7 h-7 rounded-[2px] bg-panel border border-hairline flex items-center justify-center text-xs font-semibold shrink-0">${escapeHtml(creator.name.slice(0,1).toUpperCase())}</div>`}
+              <div class="min-w-0">
+                <div class="flex items-center gap-2">
+                  <h1 class="text-xs sm:text-sm font-semibold text-ink truncate">${escapeHtml(creator.name)}</h1>
+                  <span class="text-[10px] font-mono text-muted">串 ${chains.length} · 词 ${prompts.length}</span>
+                </div>
+                <p class="text-[10px] text-muted truncate">${escapeHtml(creator.bio || '暂无简介')}</p>
+              </div>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button id="detailEditBtn" type="button" class="h-7 px-2 rounded-[2px] border border-hairline text-[11px] text-muted hover:text-ink">编辑</button>
+              <button id="detailDelBtn" type="button" class="h-7 px-2 rounded-[2px] border border-hairline text-[11px] text-muted hover:text-ink">删除</button>
+              <button id="detailAddBtn" type="button" class="h-7 px-2.5 rounded-[2px] bg-ink text-surface text-xs font-medium">+ ${state.creatorTab === 'chains' ? '画师串' : '提示词'}</button>
+            </div>
+          </div>
+
+          <!-- 明确分开的两个 Tab：画师串库 / 提示词库 -->
+          <div class="flex items-center gap-1.5 border-b border-hairline pb-2">
+            <button data-creator-tab="chains" type="button" class="h-8 px-3 rounded-[3px] text-xs font-medium transition ${state.creatorTab === 'chains' ? 'bg-ink text-surface' : 'bg-surface border border-hairline text-muted hover:text-ink'}">
+              画师串库 (${chains.length})
+            </button>
+            <button data-creator-tab="prompts" type="button" class="h-8 px-3 rounded-[3px] text-xs font-medium transition ${state.creatorTab === 'prompts' ? 'bg-ink text-surface' : 'bg-surface border border-hairline text-muted hover:text-ink'}">
+              提示词库 (${prompts.length})
+            </button>
+          </div>
+
+          ${state.creatorTab === 'chains' ? `
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+              ${chains.length ? chains.map(renderChainCard).join('') : `<div class="col-span-full bg-surface border border-hairline rounded-[3px] p-8 text-center text-xs text-muted">该创作者暂无画师串</div>`}
+            </div>
+          ` : `
+            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5">
+              ${prompts.length ? prompts.map(p => renderPromptCard(p, false)).join('') : `<div class="col-span-full bg-surface border border-hairline rounded-[3px] p-8 text-center text-xs text-muted">该创作者暂无提示词</div>`}
+            </div>
+          `}
+        </section>
+      `;
+
+      document.getElementById('backHomeBtn').addEventListener('click', () => navigateTo('creators'));
+      document.getElementById('detailEditBtn').addEventListener('click', () => openCreatorModal(creator));
+      document.getElementById('detailDelBtn').addEventListener('click', () => deleteCreator(creator.id));
+      document.getElementById('detailAddBtn').addEventListener('click', () => {
+        if (state.creatorTab === 'chains') openChainModal(creator.id);
+        else openPromptModal(creator.id);
+      });
+      container.querySelectorAll('[data-creator-tab]').forEach(btn => btn.addEventListener('click', () => {
+        state.creatorTab = btn.dataset.creatorTab;
+        render();
+      }));
+      bindCardEvents(container);
+    }
+
+    function renderPromptsView(container, q) {
+      const list = state.prompts.filter(p => {
+        if (state.promptCreatorFilter !== 'all' && p.creatorId !== state.promptCreatorFilter) return false;
+        if (!q) return true;
+        const c = state.creators.find(x => x.id === p.creatorId);
+        return p.title.toLowerCase().includes(q) || p.content.toLowerCase().includes(q) || (c?.name || '').toLowerCase().includes(q);
+      });
+      container.innerHTML = `
+        <section class="space-y-3">
+          <div class="bg-surface border border-hairline rounded-[3px] px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+            <h1 class="text-xs sm:text-sm font-semibold text-ink">提示词库 (${list.length})</h1>
+            <div class="flex items-center gap-2">
+              <select id="promptFilterSel" class="h-7 px-2 rounded-[2px] border border-hairline bg-canvas text-xs">
+                <option value="all">全部创作者</option>
+                ${state.creators.map(c => `<option value="${c.id}" ${state.promptCreatorFilter === c.id ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}
+              </select>
+              <button id="addPromptPageBtn" type="button" class="h-7 px-2.5 rounded-[2px] bg-ink text-surface text-xs font-medium">+ 提示词</button>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5">
+            ${list.length ? list.map(p => renderPromptCard(p, true)).join('') : `<div class="col-span-full bg-surface border border-hairline rounded-[3px] p-8 text-center text-xs text-muted">暂无提示词</div>`}
+          </div>
+        </section>
+      `;
+      document.getElementById('promptFilterSel').addEventListener('change', (e) => { state.promptCreatorFilter = e.target.value; render(); });
+      document.getElementById('addPromptPageBtn').addEventListener('click', () => openPromptModal(state.promptCreatorFilter !== 'all' ? state.promptCreatorFilter : ''));
+      bindCardEvents(container);
+    }
+
+    function renderArtistsView(container, q) {
+      const artists = buildArtistIndex().filter(a => !q || a.name.toLowerCase().includes(q) || (a.notes || '').toLowerCase().includes(q) || Array.from(a.creators).some(cn => cn.toLowerCase().includes(q)));
+      container.innerHTML = `
+        <section class="space-y-3">
+          <div class="bg-surface border border-hairline rounded-[3px] px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h1 class="text-xs sm:text-sm font-semibold text-ink">画师库 (${artists.length})</h1>
+              <p class="text-[10px] text-muted">自动解析 artist: 权重写法并去重，点击画师名跳转 Danbooru</p>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2.5">
+            ${artists.length ? artists.map(a => `
+              <article class="bg-surface border border-hairline rounded-[3px] p-2.5 space-y-2 shadow-subtle flex flex-col justify-between">
+                <div class="space-y-1">
+                  <div class="flex items-start justify-between gap-1">
+                    <a href="${getDanbooruUrl(a.name)}" target="_blank" rel="noopener noreferrer" class="text-xs font-mono font-semibold text-ink hover:underline break-all">${escapeHtml(a.name)} ↗</a>
+                    <button type="button" data-edit-artist="${escapeHtml(a.name)}" class="px-1.5 py-0.5 rounded-[2px] border border-hairline text-[10px] text-muted hover:text-ink shrink-0">改</button>
+                  </div>
+                  <div class="text-[10px] font-mono text-muted">出现 ${a.count} 次</div>
+                  ${a.creators.size ? `<div class="text-[10px] text-muted truncate">${escapeHtml(Array.from(a.creators).join(', '))}</div>` : ''}
+                  ${a.notes ? `<p class="text-[10px] text-muted line-clamp-2">${escapeHtml(a.notes)}</p>` : ''}
+                </div>
+                ${renderThumbGrid(a.images, 'grid-cols-3', a.name)}
+              </article>
+            `).join('') : `<div class="col-span-full bg-surface border border-hairline rounded-[3px] p-8 text-center text-xs text-muted">暂无收录画师</div>`}
+          </div>
+        </section>
+      `;
+      container.querySelectorAll('[data-edit-artist]').forEach(btn => btn.addEventListener('click', () => openArtistMetaModal(btn.dataset.editArtist)));
+    }
+
+    function renderDataView(container) {
+      container.innerHTML = `
+        <section class="max-w-2xl space-y-3">
+          <div class="bg-surface border border-hairline rounded-[3px] p-4 space-y-3">
+            <h1 class="text-xs sm:text-sm font-semibold text-ink">数据管理（IndexedDB: CreatorPromptDB）</h1>
+            <p class="text-xs text-muted">支持 JSON 导入/导出完整保留创作者、画师串、提示词、画师备注与图片数据，也可一键加载示例或清空。</p>
+            <div class="flex flex-wrap gap-2">
+              <button id="dataExportBtn" type="button" class="h-8 px-3 rounded-[3px] bg-ink text-surface text-xs font-medium">导出 JSON</button>
+              <label class="h-8 px-3 rounded-[3px] border border-hairline bg-surface hover:border-ink text-xs font-medium flex items-center cursor-pointer">
+                导入 JSON
+                <input id="dataImportInput" type="file" accept="application/json,.json" class="hidden" />
+              </label>
+              <button id="dataSeedBtn" type="button" class="h-8 px-3 rounded-[3px] border border-hairline bg-panel hover:border-ink text-xs">加载示例数据</button>
+              <button id="dataClearBtn" type="button" class="h-8 px-3 rounded-[3px] border border-hairline text-muted hover:text-ink text-xs">清空本地数据</button>
+            </div>
+          </div>
+        </section>
+      `;
+      document.getElementById('dataExportBtn').addEventListener('click', exportJson);
+      document.getElementById('dataImportInput').addEventListener('change', async (e) => {
+        const f = e.target.files?.[0];
+        if (f) await handleImportJson(f);
+        e.target.value = '';
+      });
+      document.getElementById('dataSeedBtn').addEventListener('click', async () => {
+        await applyDataset(getSeedData(), { replace: true, silent: true });
+        showToast('已加载示例数据');
+        navigateTo('creators');
+      });
+      document.getElementById('dataClearBtn').addEventListener('click', async () => {
+        await idbClearAll();
+        await loadAllFromDB();
+        showToast('已清空本地数据');
+        render();
+      });
+    }
+
+    function bindCardEvents(container) {
+      container.querySelectorAll('[data-toggle-chain]').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          if (e.target.closest('[data-copy-neg]')) return;
+          const id = btn.dataset.toggleChain;
+          const field = btn.dataset.field;
+          state.expandedChains[id] = state.expandedChains[id] || { positive: false, negative: false };
+          state.expandedChains[id][field] = !state.expandedChains[id][field];
+          render();
+        });
+      });
+      container.querySelectorAll('[data-copy-chain]').forEach(btn => btn.addEventListener('click', () => {
+        const ch = state.artistChains.find(x => x.id === btn.dataset.copyChain);
+        if (ch) copyText(ch.positive, '已复制正面画师串');
+      }));
+      container.querySelectorAll('[data-copy-neg]').forEach(btn => btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const ch = state.artistChains.find(x => x.id === btn.dataset.copyNeg);
+        if (ch) copyText(ch.negative, '已复制负面提示词');
+      }));
+      container.querySelectorAll('[data-edit-chain]').forEach(btn => btn.addEventListener('click', () => {
+        const ch = state.artistChains.find(x => x.id === btn.dataset.editChain);
+        if (ch) openChainModal(ch.creatorId, ch);
+      }));
+      container.querySelectorAll('[data-del-chain]').forEach(btn => btn.addEventListener('click', async () => {
+        await idbDelete(STORES.artistChains, btn.dataset.delChain);
+        await loadAllFromDB();
+        showToast('已删除画师串');
+        render();
+      }));
+      container.querySelectorAll('[data-copy-prompt]').forEach(btn => btn.addEventListener('click', () => {
+        const p = state.prompts.find(x => x.id === btn.dataset.copyPrompt);
+        if (p) copyText(p.content, '已复制提示词');
+      }));
+      container.querySelectorAll('[data-edit-prompt]').forEach(btn => btn.addEventListener('click', () => {
+        const p = state.prompts.find(x => x.id === btn.dataset.editPrompt);
+        if (p) openPromptModal(p.creatorId, p);
+      }));
+      container.querySelectorAll('[data-del-prompt]').forEach(btn => btn.addEventListener('click', async () => {
+        await idbDelete(STORES.prompts, btn.dataset.delPrompt);
+        await loadAllFromDB();
+        showToast('已删除提示词');
+        render();
+      }));
+      container.querySelectorAll('[data-jump-creator]').forEach(btn => btn.addEventListener('click', () => navigateTo('creatorDetail', { creatorId: btn.dataset.jumpCreator, tab: 'prompts' })));
+    }
+
+    function exportJson() {
+      const payload = {
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        creators: state.creators,
+        artistChains: state.artistChains,
+        prompts: state.prompts,
+        artistsMeta: state.artistsMeta
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `creator-prompt-db-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      showToast('已导出 JSON');
+    }
+
+    async function handleImportJson(file) {
+      try {
+        const data = JSON.parse(await file.text());
+        await applyDataset(data, { replace: true });
+        render();
+      } catch {
+        showToast('JSON 解析失败', 'error');
+      }
+    }
+
+    async function init() {
+      state.db = await openDB();
+      await seedIfEmpty();
+      await loadAllFromDB();
+      render();
+
+      document.getElementById('brandBtn').addEventListener('click', () => navigateTo('creators'));
+      document.querySelectorAll('[data-nav]').forEach(btn => btn.addEventListener('click', () => navigateTo(btn.dataset.nav)));
+      document.getElementById('quickAddCreatorBtn').addEventListener('click', () => openCreatorModal());
+      document.getElementById('quickAddPromptBtn').addEventListener('click', () => openPromptModal());
+
+      const searchInput = document.getElementById('globalSearchInput');
+      const clearBtn = document.getElementById('clearSearchBtn');
+      searchInput.addEventListener('input', (e) => {
+        state.searchQuery = e.target.value;
+        clearBtn.classList.toggle('hidden', !state.searchQuery);
+        render();
+      });
+      clearBtn.addEventListener('click', () => {
+        searchInput.value = '';
+        state.searchQuery = '';
+        clearBtn.classList.add('hidden');
+        render();
+      });
+
+      document.getElementById('exportJsonBtn').addEventListener('click', exportJson);
+      document.getElementById('importJsonInput').addEventListener('change', async (e) => {
+        const f = e.target.files?.[0];
+        if (f) await handleImportJson(f);
+        e.target.value = '';
+      });
+
+      document.getElementById('modalCloseBtn').addEventListener('click', closeModal);
+      document.getElementById('modalBackdrop').addEventListener('click', (e) => { if (e.target.id === 'modalBackdrop') closeModal(); });
+      document.getElementById('lightboxCloseBtn').addEventListener('click', closeLightbox);
+      document.getElementById('lightboxBackdrop').addEventListener('click', (e) => { if (e.target.id === 'lightboxBackdrop') closeLightbox(); });
+      document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeModal(); closeLightbox(); } });
+    }
+
+    init();
+  </script>
+</body>
+</html>
