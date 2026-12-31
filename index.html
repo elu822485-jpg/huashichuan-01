@@ -410,100 +410,9 @@
       metaList.forEach(item => { state.artistsMeta[item.name] = item; });
     }
 
+    // 默认不预置演示内容；新用户打开时保持空白。
     function getSeedData() {
-      const now = Date.now();
-      return {
-        creators: [
-          { id: 'c_minseo', name: 'Minseo', bio: '韩系胶片、柔光人像', tags: ['韩系', '胶片'], avatar: [], createdAt: now - 5e7, updatedAt: now - 1e7 },
-          { id: 'c_sora', name: 'Sora Studio', bio: '构图控制与光影拆解', tags: ['构图', '光影'], avatar: [], createdAt: now - 4e7, updatedAt: now - 2e7 },
-          { id: 'c_hana', name: 'Hana Lab', bio: '插画厚涂与色彩实验', tags: ['厚涂', '色彩'], avatar: [], createdAt: now - 3e7, updatedAt: now - 3e7 },
-          { id: 'c_jihoon', name: 'Jihoon', bio: '极简建筑与空间感', tags: ['极简', '空间'], avatar: [], createdAt: now - 2e7, updatedAt: now - 4e7 }
-        ],
-        artistChains: [
-          {
-            id: 'ch_1',
-            creatorId: 'c_minseo',
-            title: '首尔午后清冷',
-            positive: 'masterpiece, (artist:wlop:1.1), 1.2::artist:ask_(askzy)::, {artist:mika_pikazo}, soft daylight',
-            negative: 'lowres, bad anatomy, worst quality',
-            notes: '4:5 · CFG 5.5',
-            images: [],
-            createdAt: now - 2e7,
-            updatedAt: now - 1e7
-          },
-          {
-            id: 'ch_2',
-            creatorId: 'c_sora',
-            title: '雨夜霓虹反射',
-            positive: 'masterpiece, (artist:dishwasher1910:1.15), artist:ciloranko, rain, wet asphalt',
-            negative: 'blurry, extra limbs, watermark',
-            notes: '夜景反射',
-            images: [],
-            createdAt: now - 3e7,
-            updatedAt: now - 2e7
-          },
-          {
-            id: 'ch_3',
-            creatorId: 'c_hana',
-            title: '水彩边缘实验',
-            positive: 'masterpiece, [artist:redjuice], 1.1::artist:fuzichoco::, watercolor wash',
-            negative: 'noisy, text, jpeg artifacts',
-            notes: '24 steps',
-            images: [],
-            createdAt: now - 4e7,
-            updatedAt: now - 3e7
-          }
-        ],
-        prompts: [
-          {
-            id: 'p_1',
-            creatorId: 'c_minseo',
-            title: '杂志留白人像',
-            content: 'editorial portrait, generous negative space, studio softbox, subtle grain',
-            notes: '封面底稿',
-            previewImages: [],
-            images: [],
-            createdAt: now - 2e7,
-            updatedAt: now - 1e7
-          },
-          {
-            id: 'p_2',
-            creatorId: 'c_sora',
-            title: '体积光廊道',
-            content: 'monochrome corridor, volumetric god rays, 24mm lens, crisp shadows',
-            notes: '景深控制',
-            previewImages: [],
-            images: [],
-            createdAt: now - 2e7,
-            updatedAt: now - 15e6
-          },
-          {
-            id: 'p_3',
-            creatorId: 'c_hana',
-            title: '纸感轮廓线',
-            content: 'fine ink linework, textured paper, muted slate tones, clean silhouette',
-            notes: '线稿强化',
-            previewImages: [],
-            images: [],
-            createdAt: now - 2e7,
-            updatedAt: now - 2e7
-          },
-          {
-            id: 'p_4',
-            creatorId: 'c_jihoon',
-            title: '混凝土立面',
-            content: 'brutalist concrete facade, overcast sky, symmetrical framing, architectural',
-            notes: '广角校正',
-            previewImages: [],
-            images: [],
-            createdAt: now - 2e7,
-            updatedAt: now - 25e6
-          }
-        ],
-        artistsMeta: {
-          wlop: { name: 'wlop', notes: '高对比厚涂', images: [] }
-        }
-      };
+      return { creators: [], artistChains: [], prompts: [], artistsMeta: {} };
     }
 
     function normalizeImportedDataset(data) {
@@ -583,9 +492,18 @@
     }
 
     async function seedIfEmpty() {
-      const existing = await idbGetAll(STORES.creators);
-      if (existing.length > 0) return;
-      await applyDataset(getSeedData(), { replace: true, silent: true });
+      // 清理旧版本首次启动自动写入的固定演示数据，不触碰用户自行创建或导入的内容。
+      const demoCreatorIds = new Set(['c_minseo', 'c_sora', 'c_hana', 'c_jihoon']);
+      const demoChainIds = new Set(['ch_1', 'ch_2', 'ch_3']);
+      const demoPromptIds = new Set(['p_1', 'p_2', 'p_3', 'p_4']);
+      const [creators, chains, prompts] = await Promise.all([
+        idbGetAll(STORES.creators), idbGetAll(STORES.artistChains), idbGetAll(STORES.prompts)
+      ]);
+      for (const item of creators) if (demoCreatorIds.has(item.id)) await idbDelete(STORES.creators, item.id);
+      for (const item of chains) if (demoChainIds.has(item.id)) await idbDelete(STORES.artistChains, item.id);
+      for (const item of prompts) if (demoPromptIds.has(item.id)) await idbDelete(STORES.prompts, item.id);
+      const demoMeta = await idbGetAll(STORES.artistsMeta);
+      for (const item of demoMeta) if (item.name === 'wlop') await idbDelete(STORES.artistsMeta, item.name);
     }
 
     /* -------------------- 导航与模态框 -------------------- */
