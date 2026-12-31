@@ -286,16 +286,34 @@
     function extractArtistsFromText(text = '') {
       if (!text) return [];
       const results = new Set();
-      const regex = /artist\s*:\s*([a-zA-Z0-9_\-().\s/]+?)(?=(?:\s*[,|;\]\)}]+|\s*::|\s*:\s*\d|\s*$))/gi;
-      let match;
-      while ((match = regex.exec(text)) !== null) {
-        let raw = match[1].trim()
-          .replace(/^[\(\[\{<]+|[\)\]\}>:]+$/g, '')
-          .replace(/:\s*\d+(\.\d+)?$/g, '')
-          .trim();
+      const addName = (value) => {
+        if (!value) return;
+        let raw = String(value).trim();
+        // 清理完整或不完整的包裹符号，以及尾部权重/分隔符
+        raw = raw.replace(/^[\s([{<]+/, '').replace(/[\s)\]}>]+$/, '')
+          .replace(/^artist\s*:\s*/i, '')
+          .replace(/:\s*[-+]?\d+(?:\.\d+)?\s*$/, '')
+          .replace(/\s*::\s*$/, '').trim();
+        raw = raw.replace(/[\s,;|]+$/, '').trim();
         const normalized = raw.toLowerCase().replace(/\s+/g, '_').replace(/^_+|_+$/g, '');
-        if (normalized && normalized.length <= 80) results.add(normalized);
+        if (normalized && normalized.length <= 100 && !/^[-+]?\d+(?:\.\d+)?$/.test(normalized)) results.add(normalized);
+      };
+
+      // 标准 artist:xxx 写法，兼容括号不完整、括号/权重前后顺序不同的情况
+      const artistRegex = /artist\s*:\s*([^\n\r]*?)(?=\s*(?:::|[,;|]|\)|\]|\}|>|:\s*[-+]?\d+(?:\.\d+)?(?:\s*\))?|$))/gi;
+      let match;
+      while ((match = artistRegex.exec(text)) !== null) addName(match[1]);
+
+      // NovelAI 数值权重块：1::artist_name:: / 1.2::artist name::。
+      // 当块内没有 artist: 前缀时，将权重块内容作为画师名读取。
+      const weightedRegex = /(?:^|[\s,;])[-+]?\d+(?:\.\d+)?\s*::\s*([\s\S]*?)\s*::/g;
+      while ((match = weightedRegex.exec(text)) !== null) {
+        const content = match[1].trim();
+        if (!/\bartist\s*:/i.test(content)) {
+          content.split(/\s*,\s*/).forEach(addName);
+        }
       }
+
       return Array.from(results);
     }
 
