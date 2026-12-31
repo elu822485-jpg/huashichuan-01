@@ -651,13 +651,34 @@
     }
 
     function bindDraftUploaders(onChange) {
+      // 上传/删除参考图会重绘弹窗；先暂存表单值，避免未保存的标题、备注和提示词丢失。
+      const rerenderPreservingForm = () => {
+        const form = document.querySelector('#modalBody form');
+        const values = {};
+        if (form) {
+          Array.from(form.elements).forEach(el => {
+            if (!el.name) return;
+            if (el.type === 'checkbox' || el.type === 'radio') values[el.name] = { type: el.type, checked: el.checked, value: el.value };
+            else values[el.name] = { type: el.type, value: el.value };
+          });
+        }
+        onChange();
+        const nextForm = document.querySelector('#modalBody form');
+        if (!nextForm) return;
+        Array.from(nextForm.elements).forEach(el => {
+          if (!el.name || !Object.prototype.hasOwnProperty.call(values, el.name)) return;
+          const saved = values[el.name];
+          if (saved.type === 'checkbox' || saved.type === 'radio') el.checked = saved.checked;
+          else el.value = saved.value;
+        });
+      };
       document.querySelectorAll('.draft-file-input').forEach(input => {
         input.addEventListener('change', async (e) => {
           const slot = e.target.dataset.draftSlot;
           const added = await readFilesAsDataUrls(e.target.files);
           if (!added.length) return;
           draftImages[slot] = [...(draftImages[slot] || []), ...added];
-          onChange();
+          rerenderPreservingForm();
         });
       });
       document.querySelectorAll('[data-draft-drop]').forEach(zone => {
@@ -670,13 +691,13 @@
           const added = await readFilesAsDataUrls(e.dataTransfer.files);
           if (!added.length) return;
           draftImages[slot] = [...(draftImages[slot] || []), ...added];
-          onChange();
+          rerenderPreservingForm();
         });
       });
       document.querySelectorAll('[data-remove-draft]').forEach(btn => {
         btn.addEventListener('click', () => {
           draftImages[btn.dataset.removeDraft].splice(Number(btn.dataset.index), 1);
-          onChange();
+          rerenderPreservingForm();
         });
       });
     }
@@ -694,6 +715,15 @@
       `;
     }
 
+    function normalizeExternalUrl(value) {
+      const raw = String(value || '').trim();
+      if (!raw) return '';
+      try {
+        const url = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`);
+        return ['http:', 'https:'].includes(url.protocol) ? url.href : '';
+      } catch (_) { return ''; }
+    }
+
     /* -------------------- 表单模态框 -------------------- */
     function openCreatorModal(creator = null) {
       draftImages.creatorAvatar = creator?.avatar ? [...creator.avatar] : [];
@@ -709,6 +739,10 @@
                 <label class="block text-[11px] font-medium text-ink mb-1">标签（逗号分隔）</label>
                 <input name="tags" value="${escapeHtml((creator?.tags || []).join(', '))}" class="w-full h-9 px-2.5 rounded-[3px] border border-hairline bg-canvas focus:bg-surface focus:border-ink focus:outline-none text-xs" />
               </div>
+            </div>
+            <div>
+              <label class="block text-[11px] font-medium text-ink mb-1">来源链接</label>
+              <input name="url" type="url" value="${escapeHtml(creator?.url || '')}" placeholder="https://..." class="w-full h-9 px-2.5 rounded-[3px] border border-hairline bg-canvas focus:bg-surface focus:border-ink focus:outline-none text-xs" />
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
@@ -735,6 +769,7 @@
             await idbPut(STORES.creators, {
               id: creator?.id || uid('creator'),
               name,
+              url: normalizeExternalUrl(fd.get('url')),
               bio: fd.get('bio').trim(),
               tags: fd.get('tags').split(/[,，]/).map(t => t.trim()).filter(Boolean),
               avatar: draftImages.creatorAvatar.slice(0, 1),
@@ -881,7 +916,7 @@
             const name = document.getElementById('quickCreatorInlineName').value.trim();
             if (!name) return;
             const now = Date.now();
-            const nc = { id: uid('creator'), name, bio: '', tags: [], avatar: [], createdAt: now, updatedAt: now };
+            const nc = { id: uid('creator'), name, url: '', bio: '', tags: [], avatar: [], createdAt: now, updatedAt: now };
             await idbPut(STORES.creators, nc);
             await loadAllFromDB();
             selectedCreatorId = nc.id;
@@ -1184,7 +1219,10 @@
                   <h1 class="text-xs sm:text-sm font-semibold text-ink truncate">${escapeHtml(creator.name)}</h1>
                   <span class="text-[10px] font-mono text-muted">串 ${chains.length} · 词 ${prompts.length}</span>
                 </div>
-                <p class="text-[10px] text-muted truncate">${escapeHtml(creator.bio || '暂无简介')}</p>
+                <div class="flex items-center gap-2 min-w-0">
+                  <p class="text-[10px] text-muted truncate">${escapeHtml(creator.bio || '暂无简介')}</p>
+                  ${creator.url ? `<a href="${escapeHtml(normalizeExternalUrl(creator.url))}" target="_blank" rel="noopener noreferrer" class="text-[10px] text-ink underline underline-offset-2 shrink-0">来源 ↗</a>` : ''}
+                </div>
               </div>
             </div>
             <div class="flex items-center gap-1.5">
